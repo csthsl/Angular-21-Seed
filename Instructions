@@ -1,0 +1,638 @@
+# Complete Angular 21 Project Setup Guide
+
+Based on Angular's official best practices, here's a detailed step-by-step guide:
+
+## Step 1: Create the Angular 21 Project
+
+```bash
+ng new my-angular-app --style=scss --routing=true --ssr=false
+cd my-angular-app
+```
+
+**What this does:**
+- Creates a new Angular project with SCSS as the default stylesheet format
+- Enables routing
+- Disables server-side rendering (SSR) for a traditional SPA
+- Angular 21 uses standalone components by default
+
+## Step 2: Install Required Dependencies
+
+```bash
+npm install bootstrap bootstrap-icons @mdi/font
+```
+
+## Step 3: Configure Global Styles and Scripts
+
+Update `angular.json` to include Bootstrap and icon libraries. Find the `"styles"` and `"scripts"` arrays under `"architect" → "build" → "options"`:
+
+```json
+"styles": [
+  "src/styles.scss",
+  "node_modules/bootstrap/dist/css/bootstrap.min.css",
+  "node_modules/bootstrap-icons/font/bootstrap-icons.css",
+  "node_modules/@mdi/font/css/materialdesignicons.min.css"
+],
+"scripts": [
+  "node_modules/bootstrap/dist/js/bootstrap.bundle.min.js"
+]
+```
+
+## Step 4: Create Project Structure
+
+Following Angular best practices, create the folder structure:
+
+```bash
+mkdir -p src/app/guards
+mkdir -p src/app/interceptors
+mkdir -p src/app/services
+mkdir -p src/app/pages
+```
+
+## Step 5: Create Auth Guard with canActivate
+
+```bash
+ng generate guard guards/auth
+```
+
+When prompted, select **CanActivate**.
+
+Update `src/app/guards/auth.guard.ts`:
+
+```typescript
+import { CanActivateFn, Router } from '@angular/router';
+import { inject } from '@angular/core';
+
+export const authGuard: CanActivateFn = (route, state) => {
+  const router = inject(Router);
+  
+  // Check if user is authenticated
+  const token = localStorage.getItem('authToken');
+  
+  if (!token) {
+    router.navigate(['/login']);
+    return false;
+  }
+  
+  return true;
+};
+```
+
+## Step 6: Create HTTP Interceptor for Basic Authorization
+
+```bash
+ng generate interceptor interceptors/auth
+```
+
+Update `src/app/interceptors/auth.interceptor.ts`:
+
+```typescript
+import { HttpInterceptorFn } from '@angular/common/http';
+
+export const authInterceptor: HttpInterceptorFn = (req, next) => {
+  // Get credentials from environment or configuration
+  const username = 'your-username';
+  const password = 'your-password';
+  const credentials = btoa(`${username}:${password}`);
+
+  // Clone the request and add authorization header
+  const authReq = req.clone({
+    setHeaders: {
+      Authorization: `Basic ${credentials}`
+    }
+  });
+
+  return next(authReq);
+};
+
+```
+
+## Step 7: Configure App Config with Interceptor
+
+Update `src/app/app.config.ts`:
+
+```typescript
+import { ApplicationConfig, provideZoneChangeDetection } from '@angular/core';
+import { provideRouter } from '@angular/router';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { authInterceptor } from './interceptors/auth-interceptor';
+import { routes } from './app.routes';
+
+export const appConfig: ApplicationConfig = {
+  providers: [
+    provideZoneChangeDetection({ eventCoalescing: true }),
+    provideRouter(routes),
+    provideHttpClient(withInterceptors([authInterceptor]))
+  ]
+};
+```
+
+## Step 8: Create Login Page
+
+```bash
+ng generate component pages/login
+```
+
+Update `src/app/pages/login/login.ts`:
+
+```typescript
+import { Component } from '@angular/core';
+import { Router } from '@angular/router';
+import { FormsModule } from '@angular/forms';
+
+@Component({
+  selector: 'app-login',
+  imports: [FormsModule],
+  templateUrl: './login.html',
+  styleUrl: './login.scss'
+})
+export class Login {
+  username = '';
+  password = '';
+  errorMessage = '';
+
+  constructor(private router: Router) {}
+
+  onSubmit(): void {
+    // Simple authentication logic
+    if (this.username && this.password) {
+      // In a real app, validate against backend
+      localStorage.setItem('authToken', 'dummy-token');
+      this.router.navigate(['/home']);
+    } else {
+      this.errorMessage = 'Please enter username and password';
+    }
+  }
+}
+```
+
+Update `src/app/pages/login/login.html`:
+
+```html
+<div class="container mt-5">
+  <div class="row justify-content-center">
+    <div class="col-md-6">
+      <div class="card">
+        <div class="card-body">
+          <h2 class="card-title text-center mb-4">Login</h2>
+          
+          @if (errorMessage) {
+            <div class="alert alert-danger">{{ errorMessage }}</div>
+          }
+          
+          <form (ngSubmit)="onSubmit()">
+            <div class="mb-3">
+              <label for="username" class="form-label">Username</label>
+              <input 
+                type="text" 
+                class="form-control" 
+                id="username" 
+                [(ngModel)]="username"
+                name="username"
+                required>
+            </div>
+            
+            <div class="mb-3">
+              <label for="password" class="form-label">Password</label>
+              <input 
+                type="password" 
+                class="form-control" 
+                id="password" 
+                [(ngModel)]="password"
+                name="password"
+                required>
+            </div>
+            
+            <button type="submit" class="btn btn-primary w-100">
+              <i class="bi bi-box-arrow-in-right me-2"></i>Login
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+```
+
+## Step 9: Create Home Service for API Calls
+
+```bash
+ng generate service services/home
+```
+
+Update `src/app/services/home.ts`:
+
+```typescript
+import { Injectable, inject } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { Observable } from 'rxjs';
+
+export interface User {
+  id: number;
+  name: string;
+  username: string;
+  email: string;
+}
+
+@Injectable({
+  providedIn: 'root'
+})
+export class HomeService {
+  private http = inject(HttpClient);
+  private apiUrl = 'https://jsonplaceholder.typicode.com/users';
+
+  getUsers(): Observable<User[]> {
+    return this.http.get<User[]>(this.apiUrl);
+  }
+}
+```
+
+## Step 10: Create Home Page (Protected by Auth Guard)
+
+```bash
+ng generate component pages/home
+```
+
+Update `src/app/pages/home/home.ts`:
+
+```typescript
+import { Component, OnInit, inject } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { Router } from '@angular/router';
+import { HomeService, User } from '../../services/home';
+
+@Component({
+  selector: 'app-home',
+  imports: [CommonModule],
+  templateUrl: './home.html',
+  styleUrl: './home.scss'
+})
+export class Home implements OnInit {
+  private homeService = inject(HomeService);
+  private router = inject(Router);
+  
+  users: User[] = [];
+  loading = true;
+  error = '';
+
+  ngOnInit(): void {
+    this.loadUsers();
+  }
+
+  loadUsers(): void {
+    this.homeService.getUsers().subscribe({
+      next: (data) => {
+        this.users = data;
+        this.loading = false;
+      },
+      error: (err) => {
+        this.error = 'Failed to load users';
+        this.loading = false;
+        console.error('Error loading users:', err);
+      }
+    });
+  }
+
+  logout(): void {
+    localStorage.removeItem('authToken');
+    this.router.navigate(['/login']);
+  }
+}
+```
+
+Update `src/app/pages/home/home.html`:
+
+```html
+<nav class="navbar navbar-dark bg-dark">
+  <div class="container-fluid">
+    <span class="navbar-brand mb-0 h1">
+      <i class="mdi mdi-home me-2"></i>Home
+    </span>
+    <button class="btn btn-outline-light" (click)="logout()">
+      <i class="bi bi-box-arrow-right me-2"></i>Logout
+    </button>
+  </div>
+</nav>
+
+<div class="container mt-4">
+  <h2 class="mb-4">Users List</h2>
+  
+  @if (loading) {
+    <div class="text-center">
+      <div class="spinner-border" role="status">
+        <span class="visually-hidden">Loading...</span>
+      </div>
+    </div>
+  }
+  
+  @if (error) {
+    <div class="alert alert-danger">{{ error }}</div>
+  }
+  
+  @if (!loading && !error) {
+    <div class="row">
+      @for (user of users; track user.id) {
+        <div class="col-md-4 mb-3">
+          <div class="card">
+            <div class="card-body">
+              <h5 class="card-title">
+                <i class="bi bi-person-circle me-2"></i>{{ user.name }}
+              </h5>
+              <p class="card-text">
+                <strong>Username:</strong> {{ user.username }}<br>
+                <strong>Email:</strong> {{ user.email }}
+              </p>
+            </div>
+          </div>
+        </div>
+      }
+    </div>
+  }
+</div>
+```
+
+## Step 11: Create Page Not Found Component
+
+```bash
+ng generate component pages/page-not-found
+```
+
+Update `src/app/pages/page-not-found/page-not-found.html`:
+
+```html
+<div class="container mt-5">
+  <div class="row justify-content-center">
+    <div class="col-md-6 text-center">
+      <i class="mdi mdi-alert-circle-outline" style="font-size: 100px; color: #dc3545;"></i>
+      <h1 class="display-1">404</h1>
+      <h2>Page Not Found</h2>
+      <p class="lead">The page you're looking for doesn't exist.</p>
+      <a routerLink="/login" class="btn btn-primary">
+        <i class="bi bi-house-door me-2"></i>Go to Login
+      </a>
+    </div>
+  </div>
+</div>
+```
+
+Update `src/app/pages/page-not-found/page-not-found.ts`:
+
+```typescript
+import { Component } from '@angular/core';
+import { RouterLink } from '@angular/router';
+
+@Component({
+  selector: 'app-page-not-found',
+  imports: [RouterLink],
+  templateUrl: './page-not-found.html',
+  styleUrl: './page-not-found.scss'
+})
+export class PageNotFound {}
+```
+
+## Step 12: Configure Routing
+
+Update `src/app/app.routes.ts`:
+
+```typescript
+import { Routes } from '@angular/router';
+import { Login } from './pages/login/login';
+import { Home } from './pages/home/home';
+import { PageNotFound } from './pages/page-not-found/page-not-found';
+import { authGuard } from './guards/auth-guard';
+
+export const routes: Routes = [
+  { path: '', redirectTo: '/login', pathMatch: 'full' },
+  { path: 'login', component: Login },
+  { path: 'home', component: Home, canActivate: [authGuard] },
+  { path: '**', component: PageNotFound }
+];
+```
+
+## Step 13: Install PWA with Version Detection
+
+```bash
+ng add @angular/pwa
+```
+
+This automatically:
+- Installs service worker packages
+- Creates `manifest.webmanifest`
+- Adds service worker configuration
+- Updates `angular.json` and `app.config.ts`
+
+Update `src/app/app.config.ts` to ensure PWA is configured:
+
+```typescript
+import { ApplicationConfig, provideZoneChangeDetection, isDevMode } from '@angular/core';
+import { provideRouter } from '@angular/router';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { provideServiceWorker } from '@angular/service-worker';
+import { authInterceptor } from './interceptors/auth-interceptor';
+import { routes } from './app.routes';
+
+export const appConfig: ApplicationConfig = {
+  providers: [
+    provideZoneChangeDetection({ eventCoalescing: true }),
+    provideRouter(routes),
+    provideHttpClient(withInterceptors([authInterceptor])),
+    provideServiceWorker('ngsw-worker.js', {
+      enabled: !isDevMode(),
+      registrationStrategy: 'registerWhenStable:30000'
+    })
+  ]
+};
+```
+
+Create version check service `src/app/services/version-check.ts`:
+
+```typescript
+import { Injectable, inject } from '@angular/core';
+import { SwUpdate, VersionReadyEvent } from '@angular/service-worker';
+import { filter } from 'rxjs/operators';
+
+@Injectable({
+  providedIn: 'root'
+})
+export class VersionCheckService {
+  private swUpdate = inject(SwUpdate);
+
+  constructor() {
+    if (this.swUpdate.isEnabled) {
+      this.swUpdate.versionUpdates
+        .pipe(
+          filter((evt): evt is VersionReadyEvent => evt.type === 'VERSION_READY')
+        )
+        .subscribe(() => {
+          if (confirm('New version available. Load new version?')) {
+            document.location.reload();
+          }
+        });
+    }
+  }
+
+  checkForUpdates(): void {
+    if (this.swUpdate.isEnabled) {
+      this.swUpdate.checkForUpdate();
+    }
+  }
+}
+```
+
+Inject this service in your app to activate version checking. Update `src/app/app.ts`:
+
+```typescript
+import { Component, inject } from '@angular/core';
+import { RouterOutlet } from '@angular/router';
+import { VersionCheckService } from './services/version-check';
+
+@Component({
+  selector: 'app-root',
+  imports: [RouterOutlet],
+  templateUrl: './app.html',
+  styleUrl: './app.scss'
+})
+export class App {
+  private versionCheck = inject(VersionCheckService);
+  title = 'my-angular-app';
+}
+```
+
+## Step 14: Create web.config for IIS Deployment
+
+Create `src/web.config` using the following command:
+
+```xml
+@"
+<configuration>
+  <system.webServer>
+    <httpErrors errorMode="Detailed" />
+    <staticContent>
+      <remove fileExtension=".woff" />
+      <mimeMap fileExtension=".woff" mimeType="application/font-woff" />
+      <remove fileExtension=".woff2" />
+      <mimeMap fileExtension=".woff2" mimeType="font/x-woff" />
+      <remove fileExtension=".webp" />
+      <mimeMap fileExtension=".webp" mimeType="image/webp" />
+    </staticContent>
+    <rewrite>
+      <rules>
+        <rule name="RedirectToHTTPS" stopProcessing="true">
+          <match url="(.*)" />
+          <conditions>
+            <add input="{HTTPS}" pattern="off" ignoreCase="true" />
+          </conditions>
+          <action type="Redirect" url="https://{SERVER_NAME}/{R:1}" redirectType="Permanent" />
+        </rule>
+        <rule name="Angular Routes" stopProcessing="true">
+          <match url=".*" />
+          <conditions logicalGrouping="MatchAll">
+            <add input="{REQUEST_FILENAME}" matchType="IsFile" negate="true" />
+            <add input="{REQUEST_FILENAME}" matchType="IsDirectory" negate="true" />
+          </conditions>
+          <action type="Rewrite" url="/index.html" />
+        </rule>
+      </rules>
+    </rewrite>
+  </system.webServer>
+</configuration>
+"@ | Set-Content -Path "src/web.config"
+```
+
+Update `angular.json` to include `web.config` in build assets:
+
+```json
+"assets": [
+  {
+    "glob": "**/*",
+    "input": "public"
+  },
+  "src/web.config"
+]
+```
+
+## Step 15: Verify Zone.js Installation
+
+Zone.js is automatically included in Angular 21. Verify it's in `package.json`:
+
+```json
+"dependencies": {
+  "@angular/animations": "^21.0.0",
+  "@angular/common": "^21.0.0",
+  "@angular/compiler": "^21.0.0",
+  "@angular/core": "^21.0.0",
+  "@angular/forms": "^21.0.0",
+  "@angular/platform-browser": "^21.0.0",
+  "@angular/platform-browser-dynamic": "^21.0.0",
+  "@angular/router": "^21.0.0",
+  "zone.js": "~0.15.0"
+}
+
+If it's not there, install it using 
+
+```bash
+npm install zone.js
+
+Then Open src/main.ts and make sure it imports Zone.js. Update it to look like this:
+
+```
+import { bootstrapApplication } from '@angular/platform-browser';
+import { appConfig } from './app/app.config';
+import { AppComponent } from './app/app.component';
+import 'zone.js';  // Add this line at the top
+
+bootstrapApplication(AppComponent, appConfig)
+  .catch((err) => console.error(err));
+```
+
+Zone.js is imported in `src/main.ts` - no additional configuration needed.
+
+## Complete Command Summary
+
+```bash
+# 1. Create project
+ng new my-angular-app --style=scss --routing=true --ssr=false
+cd my-angular-app
+
+# 2. Install dependencies
+npm install bootstrap bootstrap-icons @mdi/font
+
+# 3. Generate components and services
+ng generate guard guards/auth
+ng generate interceptor interceptors/auth
+ng generate service services/home
+ng generate service services/version-check
+ng generate component pages/login
+ng generate component pages/home
+ng generate component pages/page-not-found
+
+# 4. Add PWA support
+ng add @angular/pwa
+
+# 5. Add Zone.js
+npm install zone.js
+
+# 6. Run the application
+ng serve
+```
+
+## Testing the Application
+
+1. Start the dev server: `ng serve`
+2. Navigate to `http://localhost:4200`
+3. You'll be redirected to `/login`
+4. Enter any username and password
+5. You'll be redirected to `/home` which displays users from the API
+6. Try accessing a non-existent route like `/invalid` to see the 404 page
+7. Click logout to return to login
+
+## Important Angular 21 Best Practices Followed
+
+1. **No "Component" suffix in file names** - Following the updated style guide
+2. **Standalone components** - All components are standalone by default
+3. **inject() function** - Using modern dependency injection
+4. **Control flow syntax** - Using `@if` and `@for` instead of `*ngIf` and `*ngFor`
+5. **Signals ready** - Structure supports future signals implementation
+6. **Functional guards** - Using `CanActivateFn` instead of class-based guards
+7. **Functional interceptors** - Using `HttpInterceptorFn` instead of class-based interceptors
+
+Your Angular 21 project is now fully configured following official best practices!
